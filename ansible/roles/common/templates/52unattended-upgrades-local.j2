@@ -1,0 +1,12 @@
+// {{ ansible_managed }}
+// Appended to the distro defaults in 50unattended-upgrades (Debian + Debian-Security).
+Unattended-Upgrade::Origins-Pattern {
+{% for origin in common_unattended_upgrades_extra_origins %}
+    "{{ origin }}";
+{% endfor %}
+};
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Unattended-Upgrade::Automatic-Reboot "{{ 'true' if common_unattended_upgrades_automatic_reboot | bool else 'false' }}";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "{{ common_unattended_upgrades_reboot_time }}";

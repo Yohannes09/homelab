@@ -1,0 +1,32 @@
+## {{ ansible_managed }}
+-D
+-b 8192
+-f 1
+
+## Identity and privilege
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/gshadow -p wa -k identity
+-w /etc/sudoers -p wa -k sudoers
+-w /etc/sudoers.d/ -p wa -k sudoers
+
+## Remote access and firewall
+-w /etc/ssh/sshd_config -p wa -k sshd
+-w /etc/ssh/sshd_config.d/ -p wa -k sshd
+-w /etc/nftables.conf -p wa -k firewall
+
+## Container runtime and reverse proxy
+-w /etc/docker/ -p wa -k docker
+-w /usr/bin/docker -p x -k docker-exec
+-w /etc/nginx/ -p wa -k nginx
+
+## Kernel modules and clock tampering
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules
+-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time-change
+
+{% if logging_auditd_immutable | bool %}
+-e 2
+{% else %}
+-e 1
+{% endif %}

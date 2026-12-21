@@ -1,0 +1,36 @@
+# {{ ansible_managed }}
+Port {{ ssh_port }}
+
+# --- Authentication: keys only ---
+PermitRootLogin no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+UsePAM yes
+AllowUsers {{ ssh_allow_users | join(' ') }}
+MaxAuthTries {{ ssh_max_auth_tries }}
+LoginGraceTime {{ ssh_login_grace_time }}
+MaxStartups 10:30:60
+MaxSessions 4
+
+# --- Session hygiene ---
+ClientAliveInterval {{ ssh_client_alive_interval }}
+ClientAliveCountMax {{ ssh_client_alive_count_max }}
+LogLevel VERBOSE
+
+# --- Reduce what an authenticated (or hijacked) session can do ---
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding {{ ssh_allow_tcp_forwarding }}
+AllowStreamLocalForwarding no
+GatewayPorts no
+PermitTunnel no
+PermitUserEnvironment no
+
+# --- Cryptography ---
+KexAlgorithms {{ ssh_kex_algorithms | join(',') }}
+Ciphers {{ ssh_ciphers | join(',') }}
+MACs {{ ssh_macs | join(',') }}
+PubkeyAcceptedAlgorithms {{ ssh_pubkey_algorithms | join(',') }}

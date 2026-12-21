@@ -1,0 +1,32 @@
+# {{ ansible_managed }}
+[DEFAULT]
+bantime  = {{ fail2ban_bantime }}
+findtime = {{ fail2ban_findtime }}
+maxretry = {{ fail2ban_maxretry }}
+ignoreip = 127.0.0.1/8 ::1{% for ip in fail2ban_ignoreip %} {{ ip }}{% endfor %}
+
+
+# Repeat offenders are banned for progressively longer.
+bantime.increment = true
+bantime.factor    = 2
+bantime.maxtime   = {{ fail2ban_bantime_maxtime }}
+
+backend           = systemd
+banaction         = nftables
+banaction_allports = nftables[type=allports]
+
+[sshd]
+enabled  = true
+port     = {{ ssh_port | default(22) }}
+mode     = aggressive
+maxretry = {{ fail2ban_sshd_maxretry }}
+
+# Ban IPs that keep getting banned, across all ports, for a week.
+[recidive]
+enabled  = true
+backend  = auto
+logpath  = /var/log/fail2ban.log
+banaction = %(banaction_allports)s
+bantime  = 1w
+findtime = 1d
+maxretry = 3

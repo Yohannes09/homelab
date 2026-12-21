@@ -1,0 +1,10 @@
+---
+- name: Recreate nextcloud stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ nextcloud_base_dir }}"
+    state: present
+    recreate: always
+
+- name: Reload systemd for nextcloud
+  ansible.builtin.systemd_service:
+    daemon_reload: true

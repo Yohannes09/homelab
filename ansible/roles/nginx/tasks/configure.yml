@@ -1,0 +1,86 @@
+---
+- name: Create ACME webroot
+  ansible.builtin.file:
+    path: "{{ nginx_webroot }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Remove stock default sites
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/nginx/conf.d/default.conf
+    - /etc/nginx/sites-enabled/default
+  notify: Reload nginx
+
+- name: Install nginx.conf
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Install catch-all default server
+  ansible.builtin.template:
+    src: default-server.conf.j2
+    dest: /etc/nginx/conf.d/00-default-server.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Install virtual hosts
+  ansible.builtin.template:
+    src: vhost.conf.j2
+    dest: "/etc/nginx/conf.d/10-{{ item.name }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ nginx_vhosts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Reload nginx
+
+- name: Install systemd hardening drop-in for nginx
+  when: nginx_systemd_hardening | bool
+  block:
+    - name: Create drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/nginx.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install drop-in
+      ansible.builtin.template:
+        src: nginx-hardening.conf.j2
+        dest: /etc/systemd/system/nginx.service.d/10-hardening.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart nginx
+
+- name: Install fail2ban jails for nginx
+  ansible.builtin.template:
+    src: fail2ban-nginx.local.j2
+    dest: /etc/fail2ban/jail.d/nginx.local
+    owner: root
+    group: root
+    mode: "0644"
+  when: nginx_fail2ban_enabled | bool
+  notify: Reload fail2ban for nginx jails
+
+- name: Validate nginx configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Ensure nginx is running
+  ansible.builtin.systemd_service:
+    name: nginx.service
+    state: started

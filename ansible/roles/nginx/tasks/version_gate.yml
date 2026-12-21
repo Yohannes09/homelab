@@ -1,0 +1,54 @@
+---
+- name: Read installed nginx version
+  ansible.builtin.command: nginx -v
+  register: nginx_version_output
+  changed_when: false
+
+- name: Parse nginx version
+  ansible.builtin.set_fact:
+    nginx_installed_version: "{{ nginx_version_output.stderr | regex_search('nginx/([0-9]+\\.[0-9]+\\.[0-9]+)', '\\1') | first }}"
+
+- name: Determine whether this nginx contains the nginx2root fixes
+  ansible.builtin.set_fact:
+    nginx_is_patched: >-
+      {{
+        (nginx_install_source == 'nginx_org'
+          and nginx_installed_version is version(nginx_min_patched_version[nginx_branch], '>='))
+        or
+        (nginx_install_source == 'distro' and nginx_distro_patch_confirmed | bool)
+      }}
+    nginx_http2_effective: >-
+      {{
+        nginx_http2_enabled | bool and (
+          (nginx_install_source == 'nginx_org'
+            and nginx_installed_version is version(nginx_min_patched_version[nginx_branch], '>='))
+          or
+          (nginx_install_source == 'distro' and nginx_distro_patch_confirmed | bool)
+        )
+      }}
+
+- name: Report patch status
+  ansible.builtin.debug:
+    msg: >-
+      nginx {{ nginx_installed_version }} ({{ nginx_install_source }}/{{ nginx_branch }}):
+      patched={{ nginx_is_patched }}, http2={{ nginx_http2_effective }}.
+      Required for nginx2root fixes: >= {{ nginx_min_patched_version[nginx_branch] }}.
+
+- name: Refuse to expose a vulnerable nginx
+  when:
+    - nginx_require_patched | bool
+    - not nginx_is_patched | bool
+  block:
+    - name: Stop nginx
+      ansible.builtin.systemd_service:
+        name: nginx.service
+        state: stopped
+
+    - name: Fail
+      ansible.builtin.fail:
+        msg: >-
+          nginx {{ nginx_installed_version }} does not contain the 2026-11-18 nginx2root fixes
+          (need >= {{ nginx_min_patched_version[nginx_branch] }} on {{ nginx_branch }}).
+          nginx has been stopped. Use nginx_install_source=nginx_org, wait for the repository
+          to carry the fixed build, or (distro only) set nginx_distro_patch_confirmed=true
+          after verifying the changelog. Override with nginx_require_patched=false at your own risk.

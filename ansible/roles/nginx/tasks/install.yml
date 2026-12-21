@@ -1,0 +1,48 @@
+---
+- name: Assert nginx source is valid
+  ansible.builtin.assert:
+    that:
+      - nginx_install_source in ['nginx_org', 'distro']
+      - nginx_branch in ['stable', 'mainline']
+    quiet: true
+
+- name: Add nginx.org apt repository
+  ansible.builtin.deb822_repository:
+    name: nginx
+    types: deb
+    uris: "https://nginx.org/packages/{{ 'mainline/' if nginx_branch == 'mainline' else '' }}debian"
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: nginx
+    architectures: arm64
+    signed_by: https://nginx.org/keys/nginx_signing.key
+    state: present
+    enabled: true
+  when: nginx_install_source == 'nginx_org'
+
+- name: Prefer nginx.org packages over the distribution's
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/99nginx
+    content: |
+      # {{ ansible_managed }}
+      Package: nginx*
+      Pin: origin nginx.org
+      Pin-Priority: 900
+    owner: root
+    group: root
+    mode: "0644"
+  when: nginx_install_source == 'nginx_org'
+
+- name: Install nginx and certbot
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - certbot
+    state: latest   # noqa: package-latest -- we want security fixes applied on every run
+    update_cache: true
+
+# The package starts nginx immediately with its stock config; make sure that never
+# serves traffic longer than necessary by stopping until the gate below passes.
+- name: Ensure nginx is enabled
+  ansible.builtin.systemd_service:
+    name: nginx.service
+    enabled: true

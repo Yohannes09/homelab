@@ -1,0 +1,7 @@
+---
+- name: Nextcloud backups
+  hosts: pis
+  become: true
+  roles:
+    - role: backup
+      tags: [backup]

@@ -1,0 +1,6 @@
+.vault-pass
+*.retry
+collections/
+.ansible/
+# group_vars/all/vault.yml is safe to commit ONLY while it is ansible-vault encrypted.
+# Verify with: head -1 inventory/production/group_vars/all/vault.yml  ($ANSIBLE_VAULT;1.1;AES256)

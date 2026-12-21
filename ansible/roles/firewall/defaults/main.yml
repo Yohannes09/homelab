@@ -1,0 +1,16 @@
+---
+firewall_ssh_port: "{{ ssh_port | default(22) }}"
+
+firewall_ssh_allowed_cidrs: []
+firewall_ssh_allowed_cidrs6: []
+
+firewall_public_tcp_ports:
+  - 80
+  - 443
+firewall_public_udp_ports: []
+
+firewall_wan_interface: "{{ ansible_facts['default_ipv4']['interface'] | default('eth0') }}"
+
+firewall_icmp_rate: 10/second
+
+firewall_rollback_seconds: 90

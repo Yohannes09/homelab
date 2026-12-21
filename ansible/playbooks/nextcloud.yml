@@ -1,0 +1,7 @@
+---
+- name: Nextcloud stack
+  hosts: pis
+  become: true
+  roles:
+    - role: nextcloud
+      tags: [nextcloud]

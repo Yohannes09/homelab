@@ -1,0 +1,61 @@
+---
+# The marker encodes environment + domain set, so switching staging -> production or
+# adding a hostname triggers exactly one (re)issuance, and nothing happens otherwise.
+- name: Compute certificate marker
+  ansible.builtin.set_fact:
+    nginx_cert_marker: >-
+      /etc/letsencrypt/.ansible-issued-{{ 'staging' if nginx_letsencrypt_staging | bool else 'prod' }}-{{
+      (nginx_cert_domains | join(',')) | hash('sha1') | truncate(10, True, '') }}
+
+- name: Check certificate marker
+  ansible.builtin.stat:
+    path: "{{ nginx_cert_marker }}"
+  register: nginx_cert_marker_stat
+
+- name: Issue or update certificate (HTTP-01, webroot)
+  ansible.builtin.command:
+    cmd: >-
+      certbot certonly --webroot -w {{ nginx_webroot }}
+      --cert-name {{ nginx_cert_name }}
+      --non-interactive --agree-tos --email {{ nginx_letsencrypt_email }}
+      --expand --force-renewal
+      {{ '--staging' if nginx_letsencrypt_staging | bool else '' }}
+      {% for domain in nginx_cert_domains %}-d {{ domain }} {% endfor %}
+  when: not nginx_cert_marker_stat.stat.exists
+  register: nginx_cert_issued
+  changed_when: true
+  notify: Reload nginx
+
+- name: Record issuance and enable TLS vhosts
+  when: not nginx_cert_marker_stat.stat.exists
+  block:
+    - name: Enable TLS vhosts now that a certificate exists
+      ansible.builtin.set_fact:
+        nginx_tls_ready: true
+
+    - name: Record successful issuance
+      ansible.builtin.file:
+        path: "{{ nginx_cert_marker }}"
+        state: touch
+        owner: root
+        group: root
+        mode: "0600"
+        modification_time: preserve
+        access_time: preserve
+
+- name: Reload nginx after every renewal
+  ansible.builtin.copy:
+    dest: /etc/letsencrypt/renewal-hooks/deploy/10-reload-nginx.sh
+    content: |
+      #!/bin/sh
+      # {{ ansible_managed }}
+      /usr/sbin/nginx -t && systemctl reload nginx
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Enable automatic certificate renewal
+  ansible.builtin.systemd_service:
+    name: certbot.timer
+    enabled: true
+    state: started

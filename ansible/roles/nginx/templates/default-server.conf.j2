@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+# Catch-all: requests by IP address or for unknown hostnames (scanners, bots) get nothing.
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    return 444;
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    # Abort the TLS handshake for unknown SNI; no certificate is presented.
+    ssl_reject_handshake on;
+}

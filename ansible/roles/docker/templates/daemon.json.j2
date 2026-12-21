@@ -1,0 +1,5 @@
+{#- Managed by Ansible. Built from docker_daemon_config + docker_daemon_config_extra. -#}
+{{ docker_daemon_config
+   | combine({'userns-remap': 'default'} if docker_userns_remap | bool else {})
+   | combine(docker_daemon_config_extra, recursive=True)
+   | to_nice_json }}

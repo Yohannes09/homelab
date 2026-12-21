@@ -1,0 +1,28 @@
+---
+ssh_port: 22
+ssh_allow_users:
+  - "{{ admin_user }}"
+ssh_allow_tcp_forwarding: "no"
+ssh_max_auth_tries: 3
+ssh_login_grace_time: 20
+ssh_client_alive_interval: 300
+ssh_client_alive_count_max: 2
+
+# Validated with `sshd -t` before the file is installed, so an algorithm this
+# OpenSSH build does not know about fails the play instead of the daemon.
+ssh_kex_algorithms:
+  - mlkem768x25519-sha256
+  - curve25519-sha256
+  - curve25519-sha256@libssh.org
+ssh_ciphers:
+  - chacha20-poly1305@openssh.com
+  - aes256-gcm@openssh.com
+  - aes128-gcm@openssh.com
+ssh_macs:
+  - hmac-sha2-512-etm@openssh.com
+  - hmac-sha2-256-etm@openssh.com
+ssh_pubkey_algorithms:
+  - ssh-ed25519
+  - sk-ssh-ed25519@openssh.com
+  - rsa-sha2-512
+  - rsa-sha2-256

@@ -1,0 +1,198 @@
+---
+- name: Assert supported platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ansible_facts['architecture'] in ['aarch64', 'arm64']
+    fail_msg: >-
+      This project targets 64-bit Raspberry Pi OS (Debian). Detected
+      {{ ansible_facts['distribution'] }} on {{ ansible_facts['architecture'] }}.
+    quiet: true
+
+# --- Guard rails: refuse to proceed in a way that could lock us out ---------
+- name: Assert real SSH keys are configured
+  ansible.builtin.assert:
+    that:
+      - admin_ssh_public_keys | length > 0
+      - "'REPLACEME' not in (admin_ssh_public_keys | join(' '))"
+    fail_msg: Set admin_ssh_public_keys in group_vars/all/main.yml before hardening SSH.
+    quiet: true
+
+- name: Assert a become password exists when sudo requires one
+  ansible.builtin.assert:
+    that:
+      - vault_become_password is defined
+      - vault_become_password | length > 0
+      - vault_become_password != 'CHANGE_ME'
+    fail_msg: Set vault_become_password in vault.yml (sudo will require it).
+    quiet: true
+  when: not admin_sudo_nopasswd | bool
+
+# --- Packages and updates ----------------------------------------------------
+- name: Update apt cache and upgrade packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: "{{ common_apt_upgrade }}"
+  when: common_apt_upgrade != 'no'
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+
+- name: Enable time synchronisation
+  ansible.builtin.systemd_service:
+    name: systemd-timesyncd.service
+    enabled: true
+    state: started
+
+# --- Unattended security updates --------------------------------------------
+- name: Enable periodic apt jobs
+  ansible.builtin.template:
+    src: 20auto-upgrades.j2
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure unattended-upgrades
+  ansible.builtin.template:
+    src: 52unattended-upgrades-local.j2
+    dest: /etc/apt/apt.conf.d/52unattended-upgrades-local
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Restart services automatically after library upgrades (needrestart)
+  ansible.builtin.copy:
+    dest: /etc/needrestart/conf.d/90-ansible.conf
+    content: |
+      # {{ ansible_managed }}
+      $nrconf{restart} = 'a';
+    owner: root
+    group: root
+    mode: "0644"
+  when: "'needrestart' in common_packages"
+
+# --- Accounts ----------------------------------------------------------------
+- name: Ensure admin user is in the sudo group
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: sudo
+    append: true
+
+- name: Install admin SSH public keys
+  ansible.posix.authorized_key:
+    user: "{{ admin_user }}"
+    key: "{{ admin_ssh_public_keys | join('\n') }}"
+    exclusive: "{{ admin_authorized_keys_exclusive | bool }}"
+    state: present
+
+- name: Install sudo policy for admin user
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-ansible-admin
+    content: |
+      # {{ ansible_managed }}
+      Defaults:{{ admin_user }} use_pty
+      {{ admin_user }} ALL=(ALL:ALL) {{ 'NOPASSWD: ' if admin_sudo_nopasswd | bool else '' }}ALL
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Remove the Raspberry Pi Imager passwordless-sudo drop-in
+  ansible.builtin.file:
+    path: /etc/sudoers.d/010_pi-nopasswd
+    state: absent
+  when: not admin_sudo_nopasswd | bool
+
+- name: Lock the root account password
+  ansible.builtin.user:
+    name: root
+    password_lock: true
+
+# --- Kernel and network stack hardening ---------------------------------------
+- name: Install sysctl hardening
+  ansible.builtin.template:
+    src: 90-hardening.conf.j2
+    dest: /etc/sysctl.d/90-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl
+
+- name: Blacklist unneeded kernel modules
+  ansible.builtin.template:
+    src: modprobe-blacklist.conf.j2
+    dest: /etc/modprobe.d/90-hardening-blacklist.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Unload blacklisted modules if currently loaded
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: absent
+  loop: "{{ common_blacklisted_modules }}"
+  failed_when: false
+
+- name: Check whether SCTP is still active (e.g. compiled into the kernel)
+  ansible.builtin.stat:
+    path: /proc/net/sctp
+  register: common_sctp_proc
+
+- name: Warn if SCTP could not be disabled
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: /proc/net/sctp exists, so SCTP is active. If the Pi kernel has it
+      built in (CONFIG_IP_SCTP=y) the module blacklist cannot remove it; keep the
+      kernel updated and keep nginx patched.
+  when: common_sctp_proc.stat.exists
+
+- name: Disable core dumps
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/10-disable-coredumps.conf
+    content: |
+      # {{ ansible_managed }}
+      * hard core 0
+    owner: root
+    group: root
+    mode: "0644"
+
+# --- Attack surface ----------------------------------------------------------
+- name: Disable unneeded services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop: "{{ common_disabled_services }}"
+  register: common_disable_result
+  failed_when:
+    - common_disable_result is failed
+    - "'Could not find the requested service' not in (common_disable_result.msg | default(''))"
+    - "'not found' not in (common_disable_result.msg | default(''))"
+
+# --- Pending reboot ----------------------------------------------------------
+- name: Check whether a reboot is pending
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: common_reboot_required
+
+- name: Reboot if required
+  ansible.builtin.reboot:
+    reboot_timeout: 300
+  when:
+    - common_reboot_if_required | bool
+    - common_reboot_required.stat.exists
+
+- name: Report pending reboot
+  ansible.builtin.debug:
+    msg: A reboot is pending (new kernel or core libraries). Reboot when convenient.
+  when:
+    - not common_reboot_if_required | bool
+    - common_reboot_required.stat.exists

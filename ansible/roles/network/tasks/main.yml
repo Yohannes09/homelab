@@ -1,0 +1,49 @@
+---
+- name: Static IPv4 configuration
+  when: network_static_enabled | bool
+  block:
+    - name: Assert static IP settings are complete
+      ansible.builtin.assert:
+        that:
+          - network_static_ip | length > 0
+          - network_gateway | length > 0
+        quiet: true
+
+    - name: Configure static IPv4 on the NetworkManager profile
+      community.general.nmcli:
+        conn_name: "{{ network_connection_name }}"
+        ifname: "{{ network_interface }}"
+        type: ethernet
+        ip4: "{{ network_static_ip }}/{{ network_prefix }}"
+        gw4: "{{ network_gateway }}"
+        dns4: "{{ network_dns }}"
+        method4: manual
+        autoconnect: true
+        state: present
+      register: network_profile
+
+    # Ordered, in-line steps (a handler would run too late for the reconnect logic).
+    - name: Switch to the new address
+      when: network_profile is changed  # noqa: no-handler
+      block:
+        - name: Re-activate the profile (detached so this SSH session is not the blocker)
+          ansible.builtin.command:
+            argv:
+              - /bin/sh
+              - -c
+              - "sleep 3; nmcli connection up '{{ network_connection_name }}'"
+          async: 60
+          poll: 0
+          changed_when: true
+
+        - name: Continue the play on the new address
+          ansible.builtin.set_fact:
+            ansible_host: "{{ network_static_ip }}"
+
+        - name: Drop the old connection
+          ansible.builtin.meta: reset_connection
+
+        - name: Wait for the host on its new address
+          ansible.builtin.wait_for_connection:
+            delay: 5
+            timeout: 120

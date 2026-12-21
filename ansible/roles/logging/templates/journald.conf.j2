@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+[Journal]
+Storage=persistent
+Compress=yes
+SystemMaxUse={{ logging_journald_max_use }}
+MaxRetentionSec={{ logging_journald_retention }}
+ForwardToSyslog=no

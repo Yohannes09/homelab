@@ -1,0 +1,44 @@
+---
+common_timezone: UTC
+
+# dist | safe | "no"
+common_apt_upgrade: dist
+common_reboot_if_required: false
+
+common_packages:
+  - acl
+  - ca-certificates
+  - curl
+  - gnupg
+  - needrestart
+  - sudo
+  - systemd-timesyncd
+  - unattended-upgrades
+
+# Units that are pointless (and attack surface) on a headless server.
+# Missing units are ignored.
+common_disabled_services:
+  - avahi-daemon.service
+  - avahi-daemon.socket
+  - bluetooth.service
+  - triggerhappy.service
+  - ModemManager.service
+  - cups.service
+  - cups-browsed.service
+
+# Rarely needed network protocols that have a history of kernel LPEs.
+# sctp is specifically relevant to the Nov-2026 "nginx2root" exploit chain.
+common_blacklisted_modules:
+  - sctp
+  - dccp
+  - rds
+  - tipc
+
+# Unattended upgrades. Verify origins on the Pi with:
+#   apt-cache policy | grep -E 'o=|release'   and   unattended-upgrade --dry-run -d
+common_unattended_upgrades_extra_origins:
+  - "origin=Raspberry Pi Foundation,codename=${distro_codename}"
+  - "origin=Docker,codename=${distro_codename}"
+  - "origin=nginx,codename=${distro_codename}"
+common_unattended_upgrades_automatic_reboot: true
+common_unattended_upgrades_reboot_time: "04:30"

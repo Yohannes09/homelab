@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+#
+# Nextcloud -> restic (client-side encrypted, deduplicated, incremental).
+#
+#   nextcloud-backup backup        snapshot of files + database dump   (daily timer)
+#   nextcloud-backup maintenance   prune old snapshots + integrity check (weekly timer)
+#
+# restic splits files into content-defined chunks identified by SHA-256, so each run only
+# uploads chunks the repository has never seen. No timestamps or "did it change" guessing.
+set -Eeuo pipefail
+umask 077
+
+readonly BASE_DIR={{ nextcloud_base_dir | quote }}
+readonly STAGING={{ backup_staging_dir | quote }}
+readonly APP_SERVICE={{ backup_app_service | quote }}
+readonly DB_SERVICE={{ backup_db_service | quote }}
+readonly DB_NAME={{ backup_db_name | quote }}
+readonly DB_USER={{ backup_db_user | quote }}
+readonly USE_MAINTENANCE_MODE={{ '1' if backup_use_maintenance_mode | bool else '0' }}
+readonly CHECK_SUBSET={{ backup_check_read_data_subset | string | quote }}
+readonly -a RETENTION=({% for key, value in backup_retention.items() %}--{{ key }}={{ value }} {% endfor %})
+readonly -a EXCLUDES=({% for pattern in backup_excludes %}--exclude={{ pattern | quote }} {% endfor %})
+
+# Backend credentials and repository location (exported for restic).
+set -a
+# shellcheck disable=SC1091
+. {{ backup_config_dir | quote }}/env
+set +a
+
+log() { printf '%s %s\n' "$(date -Is)" "$*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+mode="${1:-}"
+case "$mode" in
+  backup)      HC_URL="${HEALTHCHECK_URL_BACKUP:-}" ;;
+  maintenance) HC_URL="${HEALTHCHECK_URL_MAINTENANCE:-}" ;;
+  *) echo "usage: ${0##*/} backup|maintenance" >&2; exit 2 ;;
+esac
+
+ping_hc() {
+  [[ -n "$HC_URL" ]] || return 0
+  curl -fsS -m 15 --retry 3 -o /dev/null "${HC_URL}${1:-}" || log "healthcheck ping failed (ignored)"
+}
+
+dc()  { docker compose --project-directory "$BASE_DIR" "$@"; }
+occ() { dc exec -T -u www-data "$APP_SERVICE" php occ "$@"; }
+
+maint_on=0
+cleanup() {
+  local rc=$?
+  trap - EXIT
+  if (( maint_on )); then
+    log "disabling maintenance mode"
+    occ maintenance:mode --off >/dev/null \
+      || log "ERROR: could not disable maintenance mode. Run: docker compose --project-directory $BASE_DIR exec -u www-data $APP_SERVICE php occ maintenance:mode --off"
+  fi
+  # The plaintext SQL dump never outlives the run.
+  rm -f "$STAGING/nextcloud-db.sql" "$STAGING/nextcloud-db.sql.tmp"
+  if (( rc != 0 )); then
+    log "FAILED (exit $rc)"
+    ping_hc /fail
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
+# One job at a time. Waits (up to 1h) if the weekly prune is running.
+exec 9>/run/lock/nextcloud-backup.lock
+flock -w 3600 9 || die "could not acquire lock"
+
+do_backup() {
+  ping_hc /start
+
+  # Fail early, BEFORE touching Nextcloud, if the repository or credentials are broken.
+  restic cat config >/dev/null || die "restic repository unreachable or wrong credentials"
+  dc ps --status running --quiet "$APP_SERVICE" | grep -q . || die "Nextcloud app container is not running"
+
+  local status_json
+  status_json="$(occ status --output=json)"
+  if tr -d '[:space:]' <<<"$status_json" | grep -q '"maintenance":true'; then
+    die "Nextcloud is already in maintenance mode (upgrade in progress?); not interfering"
+  fi
+
+  if (( USE_MAINTENANCE_MODE )); then
+    log "enabling maintenance mode"
+    occ maintenance:mode --on >/dev/null
+    maint_on=1
+  fi
+
+  install -d -m 0700 "$STAGING"
+  log "dumping database"
+  dc exec -T "$DB_SERVICE" pg_dump -U "$DB_USER" -d "$DB_NAME" --clean --if-exists \
+    >"$STAGING/nextcloud-db.sql.tmp"
+  tail -n 5 "$STAGING/nextcloud-db.sql.tmp" | grep -q 'PostgreSQL database dump complete' \
+    || die "database dump looks truncated"
+  mv -f "$STAGING/nextcloud-db.sql.tmp" "$STAGING/nextcloud-db.sql"
+
+  # html/ holds config.php (instanceid, secret, salt: required to read server-side-encrypted
+  # data). db/ and redis/ are deliberately NOT backed up as raw files; the dump replaces db/.
+  log "running restic backup"
+  restic backup \
+    --tag nextcloud \
+    --exclude-caches \
+    "${EXCLUDES[@]}" \
+    "$BASE_DIR/html" \
+    "$BASE_DIR/data" \
+    "$BASE_DIR/compose.yaml" \
+    "$BASE_DIR/.env" \
+    "$STAGING/nextcloud-db.sql"
+
+  if (( maint_on )); then
+    log "disabling maintenance mode"
+    occ maintenance:mode --off >/dev/null
+    maint_on=0
+  fi
+
+  # Cheap: marks snapshots for removal. Space is reclaimed by the weekly prune.
+  log "applying retention policy"
+  restic forget --tag nextcloud --group-by tags "${RETENTION[@]}"
+
+  log "backup complete"
+  ping_hc
+}
+
+do_maintenance() {
+  ping_hc /start
+  log "pruning"
+  restic forget --prune --tag nextcloud --group-by tags "${RETENTION[@]}"
+  log "checking repository integrity (structure + ${CHECK_SUBSET} of data)"
+  restic check --read-data-subset="$CHECK_SUBSET"
+  log "maintenance complete"
+  ping_hc
+}
+
+case "$mode" in
+  backup)      do_backup ;;
+  maintenance) do_maintenance ;;
+esac

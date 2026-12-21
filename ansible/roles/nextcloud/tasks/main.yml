@@ -1,0 +1,92 @@
+---
+- name: Assert required settings and secrets are present
+  ansible.builtin.assert:
+    that:
+      - nextcloud_domain | length > 0
+      - "'example.com' not in nextcloud_domain"
+      - vault_nextcloud_db_password is defined
+      - vault_nextcloud_redis_password is defined
+      - vault_nextcloud_admin_password is defined
+      - vault_nextcloud_db_password != 'CHANGE_ME'
+      - vault_nextcloud_redis_password != 'CHANGE_ME'
+      - vault_nextcloud_admin_password != 'CHANGE_ME'
+    fail_msg: Set nextcloud_domain and the vault_nextcloud_* secrets in group_vars/all/.
+    quiet: true
+
+- name: Create project directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ nextcloud_base_dir }}", mode: "0750" }
+    - { path: "{{ nextcloud_base_dir }}/db", mode: "0750" }
+    - { path: "{{ nextcloud_base_dir }}/redis", mode: "0750" }
+    - { path: "{{ nextcloud_base_dir }}/html", mode: "0750" }
+    - { path: "{{ nextcloud_base_dir }}/data", mode: "0750" }
+
+- name: Install compose environment (secrets)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ nextcloud_base_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Recreate nextcloud stack
+
+- name: Install compose file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ nextcloud_base_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: docker compose -f %s config --quiet --no-interpolate
+  notify: Recreate nextcloud stack
+
+- name: Start the stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ nextcloud_base_dir }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+
+# Nextcloud background jobs belong on a host timer, not on web-request "AJAX cron".
+- name: Install Nextcloud cron service
+  ansible.builtin.template:
+    src: nextcloud-cron.service.j2
+    dest: /etc/systemd/system/nextcloud-cron.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd for nextcloud
+
+- name: Install Nextcloud cron timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nextcloud-cron.timer
+    content: |
+      # {{ ansible_managed }}
+      [Unit]
+      Description=Run Nextcloud background jobs every 5 minutes
+
+      [Timer]
+      OnBootSec=5min
+      OnUnitActiveSec=5min
+      Unit=nextcloud-cron.service
+
+      [Install]
+      WantedBy=timers.target
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd for nextcloud
+
+- name: Enable Nextcloud cron timer
+  ansible.builtin.systemd_service:
+    name: nextcloud-cron.timer
+    enabled: true
+    state: started
+    daemon_reload: true

@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Schedule: {{ item.description }}
+
+[Timer]
+OnCalendar={{ item.calendar }}
+RandomizedDelaySec={{ backup_random_delay }}
+# Run at next boot if the Pi was off at the scheduled time.
+Persistent=true
+Unit={{ item.unit }}.service
+
+[Install]
+WantedBy=timers.target

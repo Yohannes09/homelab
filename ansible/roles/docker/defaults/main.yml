@@ -1,0 +1,46 @@
+---
+# Membership in the docker group is root-equivalent. Leave empty unless you accept that.
+docker_users: []
+
+# Rootful Docker with user-namespace remapping is a strong extra layer but breaks many
+# images' bind-mount permissions. Enable deliberately and test.
+docker_userns_remap: false
+
+docker_conflicting_packages:
+  - docker.io
+  - docker-compose
+  - docker-doc
+  - podman-docker
+  - containerd
+  - runc
+
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+  - python3-docker
+
+docker_daemon_config:
+  # Published ports bind to loopback unless a compose file explicitly says otherwise.
+  # nginx on the host is the only thing that should face the network.
+  ip: 127.0.0.1
+  iptables: true
+  userland-proxy: false
+  # Daemon restarts and upgrades do not kill running containers.
+  live-restore: true
+  no-new-privileges: true
+  icc: false
+  log-driver: json-file
+  log-opts:
+    max-size: 10m
+    max-file: "3"
+  default-ulimits:
+    nofile:
+      Name: nofile
+      Hard: 64000
+      Soft: 64000
+
+# Merged (recursively) over docker_daemon_config.
+docker_daemon_config_extra: {}

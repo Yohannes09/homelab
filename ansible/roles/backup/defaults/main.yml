@@ -1,0 +1,40 @@
+---
+backup_restic_repository: ""
+
+backup_repository_env: {}
+
+# restic's own encryption passphrase lives in vault_backup_restic_password.
+# Lose it and the backups are unreadable: keep an offline copy.
+
+backup_config_dir: /etc/nextcloud-backup
+backup_staging_dir: /var/backups/nextcloud
+
+backup_app_service: app
+backup_db_service: db
+backup_db_name: nextcloud
+backup_db_user: nextcloud
+
+
+backup_use_maintenance_mode: true
+
+backup_oncalendar: "*-*-* 02:00:00"
+backup_maintenance_oncalendar: "Sun *-*-* 03:00:00"
+backup_random_delay: 15m
+
+backup_retention:
+  keep-daily: 7
+  keep-weekly: 4
+  keep-monthly: 12
+  keep-yearly: 2
+
+backup_check_read_data_subset: 5%
+
+backup_excludes:
+  - "{{ nextcloud_base_dir }}/data/appdata_*/preview"
+  - "{{ nextcloud_base_dir }}/data/*/cache"
+  - "{{ nextcloud_base_dir }}/data/*/uploads"
+  - "{{ nextcloud_base_dir }}/data/nextcloud.log*"
+
+
+backup_healthcheck_url: ""
+backup_healthcheck_maintenance_url: ""

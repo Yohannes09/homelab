@@ -1,0 +1,20 @@
+---
+nextcloud_base_dir: /srv/nextcloud
+nextcloud_domain: ""
+nextcloud_admin_user: ncadmin
+nextcloud_http_port: 8080
+
+# PIN THESE. Floating tags are convenient but not reproducible; once you have chosen a
+# release, pin the exact tag (or the @sha256 digest) and bump deliberately.
+nextcloud_image: nextcloud:stable-apache
+nextcloud_db_image: postgres:17-alpine
+nextcloud_redis_image: redis:7-alpine
+
+nextcloud_db_name: nextcloud
+nextcloud_db_user: nextcloud
+nextcloud_php_memory_limit: 512M
+nextcloud_php_upload_limit: 10G
+
+# Fixed subnet so TRUSTED_PROXIES is deterministic (nginx reaches the container via the
+# bridge gateway at <subnet>.1).
+nextcloud_frontend_subnet: 172.30.10.0/24

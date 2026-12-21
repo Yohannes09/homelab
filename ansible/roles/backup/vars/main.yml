@@ -1,0 +1,10 @@
+---
+backup_jobs:
+  - mode: backup
+    unit: nextcloud-backup
+    description: Nextcloud backup (files + database snapshot)
+    calendar: "{{ backup_oncalendar }}"
+  - mode: maintenance
+    unit: nextcloud-backup-maintenance
+    description: Nextcloud backup repository maintenance (prune + integrity check)
+    calendar: "{{ backup_maintenance_oncalendar }}"

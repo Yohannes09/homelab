@@ -1,0 +1,25 @@
+---
+- name: Install nginx
+  ansible.builtin.import_tasks: install.yml
+
+- name: Check patch level (nginx2root) and decide HTTP/2
+  ansible.builtin.import_tasks: version_gate.yml
+
+- name: Prepare certificate state
+  ansible.builtin.import_tasks: certs_precheck.yml
+
+- name: Configure nginx
+  ansible.builtin.include_tasks: configure.yml
+
+- name: Apply nginx configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Obtain certificates
+  ansible.builtin.import_tasks: certs_issue.yml
+
+- name: Re-render configuration now that certificates exist
+  ansible.builtin.include_tasks: configure.yml
+  when: not nginx_cert_marker_stat.stat.exists
+
+- name: Apply final nginx configuration
+  ansible.builtin.meta: flush_handlers

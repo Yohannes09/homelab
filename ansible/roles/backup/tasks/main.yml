@@ -1,0 +1,123 @@
+---
+- name: Assert backup settings and secrets are present
+  ansible.builtin.assert:
+    that:
+      - backup_restic_repository | length > 0
+      - vault_backup_restic_password is defined
+      - vault_backup_restic_password != 'CHANGE_ME'
+      - vault_backup_restic_password | length >= 16
+      - nextcloud_base_dir is defined
+    fail_msg: >-
+      Set backup_restic_repository (group_vars/all/main.yml) and a strong
+      vault_backup_restic_password (vault.yml). Generate with: openssl rand -base64 32
+    quiet: true
+
+- name: Install restic and curl
+  ansible.builtin.apt:
+    name:
+      - restic
+      - curl
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create backup directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - "{{ backup_config_dir }}"
+    - "{{ backup_staging_dir }}"
+
+- name: Install restic repository passphrase
+  ansible.builtin.copy:
+    dest: "{{ backup_config_dir }}/restic-password"
+    content: "{{ vault_backup_restic_password }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Install backup environment file
+  ansible.builtin.template:
+    src: backup.env.j2
+    dest: "{{ backup_config_dir }}/env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Install backup script
+  ansible.builtin.template:
+    src: nextcloud-backup.sh.j2
+    dest: /usr/local/sbin/nextcloud-backup
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Install systemd services
+  ansible.builtin.template:
+    src: nextcloud-backup.service.j2
+    dest: "/etc/systemd/system/{{ item.unit }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ backup_jobs }}"
+  loop_control:
+    label: "{{ item.unit }}"
+  notify: Reload systemd for backup units
+
+- name: Install systemd timers
+  ansible.builtin.template:
+    src: nextcloud-backup.timer.j2
+    dest: "/etc/systemd/system/{{ item.unit }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ backup_jobs }}"
+  loop_control:
+    label: "{{ item.unit }}"
+  notify: Reload systemd for backup units
+
+- name: Apply unit changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Initialise the encrypted repository (first run only)
+  vars:
+    backup_restic_env: >-
+      {{ {'RESTIC_REPOSITORY': backup_restic_repository,
+          'RESTIC_PASSWORD_FILE': backup_config_dir ~ '/restic-password'}
+         | combine(backup_repository_env) }}
+  environment: "{{ backup_restic_env }}"
+  block:
+    - name: Check whether the repository already exists
+      ansible.builtin.command: restic cat config
+      register: backup_repo_check
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Create the repository
+      ansible.builtin.command: restic init
+      when: backup_repo_check.rc != 0
+      changed_when: true
+      no_log: true
+
+- name: Enable backup timers
+  ansible.builtin.systemd_service:
+    name: "{{ item.unit }}.timer"
+    enabled: true
+    state: started
+  loop: "{{ backup_jobs }}"
+  loop_control:
+    label: "{{ item.unit }}"
+
+- name: Remind about the first run
+  ansible.builtin.debug:
+    msg: >-
+      Run the first backup manually (it can take hours and must not be interrupted by the
+      04:30 auto-reboot): sudo systemctl start --no-block nextcloud-backup.service
+      && journalctl -fu nextcloud-backup.service

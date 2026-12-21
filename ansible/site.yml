@@ -1,0 +1,15 @@
+---
+- name: Baseline hardening
+  ansible.builtin.import_playbook: harden.yml
+
+- name: Docker engine
+  ansible.builtin.import_playbook: docker.yml
+
+- name: Nextcloud stack
+  ansible.builtin.import_playbook: nextcloud.yml
+
+- name: Nextcloud backups
+  ansible.builtin.import_playbook: backup.yml
+
+- name: Nginx TLS termination
+  ansible.builtin.import_playbook: nginx.yml

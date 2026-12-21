@@ -1,0 +1,10 @@
+---
+# journald: persistent, bounded (SD cards are small and wear out).
+logging_journald_max_use: 200M
+logging_journald_retention: 1month
+
+logging_auditd_enabled: true
+# true = rules cannot change until reboot (-e 2). Breaks re-runs, so off by default.
+logging_auditd_immutable: false
+logging_auditd_max_log_file_mb: 8
+logging_auditd_num_logs: 5

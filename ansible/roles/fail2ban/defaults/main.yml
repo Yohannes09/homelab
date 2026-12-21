@@ -1,0 +1,10 @@
+---
+fail2ban_bantime: 1h
+fail2ban_findtime: 10m
+fail2ban_maxretry: 5
+fail2ban_sshd_maxretry: 3
+fail2ban_bantime_maxtime: 1w
+
+# Addresses that must never be banned (admin workstation / VPN).
+# Empty by default so a compromised LAN device cannot brute-force SSH unchecked.
+fail2ban_ignoreip: []

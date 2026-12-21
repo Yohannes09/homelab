@@ -1,0 +1,49 @@
+---
+# nginx_org  = official nginx.org packages (arm64/trixie supported). Recommended: the
+#              version is known and checkable against the nginx2root fixed releases.
+# distro     = Debian's package. Backported fixes keep the upstream version string, so we
+#              cannot verify the patch level automatically; see nginx_distro_patch_confirmed.
+nginx_install_source: nginx_org
+nginx_branch: stable   # stable | mainline (nginx_org only)
+
+# First releases containing the fixes for the 2026-11-18 "nginx2root" disclosure
+# (CVE-2026-123007 HTTP/2 heap overflow and four related flaws).
+nginx_min_patched_version:
+  stable: "1.30.7"
+  mainline: "1.31.9"
+
+# Set true ONLY after confirming your distro package contains the fixes
+# (apt changelog nginx | grep -i CVE-2026-123007).
+nginx_distro_patch_confirmed: false
+
+# Refuse to serve traffic from an unpatched nginx.
+nginx_require_patched: true
+
+# HTTP/2 is the attack surface of CVE-2026-123007 / -123633. It is only enabled when
+# requested AND the running version is patched. HTTP/3 (QUIC) is never enabled.
+nginx_http2_enabled: true
+
+nginx_user: "{{ 'nginx' if nginx_install_source == 'nginx_org' else 'www-data' }}"
+nginx_worker_connections: 2048
+
+# TLS / Let's Encrypt (HTTP-01 over port 80)
+nginx_letsencrypt_email: ""
+nginx_letsencrypt_staging: true
+nginx_cert_name: pi-primary
+nginx_webroot: /var/www/letsencrypt
+nginx_hsts_max_age: 31536000
+
+# Rate limiting (per client IP)
+nginx_limit_req_rate: 30r/s
+nginx_limit_req_burst: 60
+nginx_limit_conn: 50
+
+# Extra isolation for the nginx unit via a systemd drop-in.
+nginx_systemd_hardening: true
+
+# Ban abusive clients using nginx logs.
+nginx_fail2ban_enabled: true
+
+# List of vhosts. Each: name, server_names[], upstream, client_max_body_size,
+# proxy_request_buffering, proxy_read_timeout, limit_req_burst, extra_config
+nginx_vhosts: []

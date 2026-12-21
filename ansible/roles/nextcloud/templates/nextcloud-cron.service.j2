@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Nextcloud background jobs
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory={{ nextcloud_base_dir }}
+ExecStart=/usr/bin/docker compose exec -T -u www-data app php -f /var/www/html/cron.php

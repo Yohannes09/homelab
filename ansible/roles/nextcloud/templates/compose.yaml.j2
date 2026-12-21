@@ -1,0 +1,88 @@
+# {{ ansible_managed }}
+# Secrets come from ./.env (mode 0600); none are written in this file.
+name: nextcloud
+
+services:
+  db:
+    image: {{ nextcloud_db_image }}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: {{ nextcloud_db_name }}
+      POSTGRES_USER: {{ nextcloud_db_user }}
+      POSTGRES_PASSWORD: ${NEXTCLOUD_DB_PASSWORD}
+    volumes:
+      - {{ nextcloud_base_dir }}/db:/var/lib/postgresql/data
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U {{ nextcloud_db_user }} -d {{ nextcloud_db_name }}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: {{ nextcloud_redis_image }}
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${NEXTCLOUD_REDIS_PASSWORD}", "--save", "", "--appendonly", "no"]
+    volumes:
+      - {{ nextcloud_base_dir }}/redis:/data
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${NEXTCLOUD_REDIS_PASSWORD}
+
+  app:
+    image: {{ nextcloud_image }}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      # Loopback only. nginx on the host terminates TLS and proxies here.
+      - "127.0.0.1:{{ nextcloud_http_port }}:80"
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: {{ nextcloud_db_name }}
+      POSTGRES_USER: {{ nextcloud_db_user }}
+      POSTGRES_PASSWORD: ${NEXTCLOUD_DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_HOST_PASSWORD: ${NEXTCLOUD_REDIS_PASSWORD}
+      NEXTCLOUD_ADMIN_USER: {{ nextcloud_admin_user }}
+      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD}
+      NEXTCLOUD_TRUSTED_DOMAINS: {{ nextcloud_domain }}
+      OVERWRITEPROTOCOL: https
+      OVERWRITEHOST: {{ nextcloud_domain }}
+      TRUSTED_PROXIES: {{ nextcloud_frontend_subnet }}
+      PHP_MEMORY_LIMIT: {{ nextcloud_php_memory_limit }}
+      PHP_UPLOAD_LIMIT: {{ nextcloud_php_upload_limit }}
+    volumes:
+      - {{ nextcloud_base_dir }}/html:/var/www/html
+      - {{ nextcloud_base_dir }}/data:/var/www/html/data
+    networks:
+      - frontend
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  frontend:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: {{ nextcloud_frontend_subnet }}
+  # No route to the outside world: db and redis are unreachable from anywhere but "app".
+  backend:
+    internal: true

@@ -1,0 +1,7 @@
+---
+- name: Docker engine
+  hosts: pis
+  become: true
+  roles:
+    - role: docker
+      tags: [docker]

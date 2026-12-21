@@ -1,0 +1,23 @@
+---
+- name: Assert certificate prerequisites
+  ansible.builtin.assert:
+    that:
+      - nginx_letsencrypt_email | length > 0
+      - "'example.com' not in nginx_letsencrypt_email"
+      - nginx_vhosts | length > 0
+    fail_msg: Set nginx_letsencrypt_email and define at least one entry in nginx_vhosts.
+    quiet: true
+
+- name: Collect every hostname that needs a certificate
+  ansible.builtin.set_fact:
+    nginx_cert_domains: "{{ nginx_vhosts | map(attribute='server_names') | flatten | unique | sort }}"
+
+- name: Check for an existing certificate
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ nginx_cert_name }}/fullchain.pem"
+  register: nginx_cert_file
+
+# Until a certificate exists, only plain HTTP (ACME challenge) is configured.
+- name: Record whether TLS can be enabled
+  ansible.builtin.set_fact:
+    nginx_tls_ready: "{{ nginx_cert_file.stat.exists }}"
