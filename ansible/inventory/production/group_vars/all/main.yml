@@ -1,10 +1,8 @@
 ---
+admin_user: pi
+#admin_ssh_public_keys:
+#  - "ssh-ed25519 AAAAREPLACEME admin@workstation"
 
-# --- Access -----------------------------------------------------------------
-# Existing account created with Raspberry Pi Imager (SSH key already installed).
-admin_user: pi-admin
-admin_ssh_public_keys:
-  - "ssh-ed25519 AAAAREPLACEME admin@workstation"
 # true = remove any key not listed above (strict, but can lock Ansible out
 # if the key Ansible uses is not in the list).
 admin_authorized_keys_exclusive: false
@@ -12,21 +10,19 @@ admin_authorized_keys_exclusive: false
 admin_sudo_nopasswd: false
 
 ansible_user: "{{ admin_user }}"
-ansible_become_password: "{{ vault_become_password }}"
-
+#ansible_become_password: "{{ vault_become_password }}"
 
 common_timezone: UTC
 
-
 network_static_enabled: false
-network_interface: eth0
-network_connection_name: "Wired connection 1"   # nmcli -f NAME,DEVICE con show
-network_static_ip: 192.168.1.50
-network_prefix: 24
-network_gateway: 192.168.1.1
-network_dns:
-  - 1.1.1.1
-  - 9.9.9.9
+#network_interface: eth0
+#network_connection_name: "Wired connection 1"   # nmcli -f NAME,DEVICE con show
+#network_static_ip: 192.168.1.50
+#network_prefix: 24
+#network_gateway: 192.168.1.1
+#network_dns:
+#  - 1.1.1.1
+#  - 9.9.9.9
 
 
 ssh_port: 22
@@ -36,16 +32,17 @@ ssh_allow_users:
 
 # SSH is only reachable from these networks.
 firewall_ssh_allowed_cidrs:
-  - 192.168.1.0/24
+  - 10.0.0.0/24
 firewall_public_tcp_ports:
   - 80
   - 443
 
+fail2ban_ignoreip:
+  - 10.0.0.55
 
 # Membership in the docker group is equivalent to root. Leave empty.
 docker_users: []
 
-# --- nginx / TLS ------------------------------------------------------------
 nginx_install_source: nginx_org
 nginx_branch: stable
 nginx_letsencrypt_email: you@example.com

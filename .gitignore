@@ -1,0 +1,80 @@
+# ==========================================
+# Environment variables and secrets
+# ==========================================
+
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Secret files
+*.secret
+*.secrets
+*.pem
+*.key
+
+# Ansible Vault password files
+ansible/.vault_pass
+ansible/.vault-password
+
+# ==========================================
+# Python / Ansible
+# ==========================================
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+ansible/collections/ansible_collections/
+
+# Ansible-specific virtual environments
+ansible/.venv/
+ansible/venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Ansible execution artifacts
+*.retry
+
+# ==========================================
+# Terraform
+# ==========================================
+
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.plan
+
+# Allow example variable files
+!*.tfvars.example
+
+# ==========================================
+# Kubernetes / Helm
+# ==========================================
+
+# Helm local caches and temporary files
+**/charts/*/charts/
+**/charts/*/tmpcharts/
+
+# ==========================================
+# IDE / OS
+# ==========================================
+
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ==========================================
+# Logs and temporary files
+# ==========================================
+
+*.log
+*.tmp
+*.bak
