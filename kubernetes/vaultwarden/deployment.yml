@@ -1,7 +1,7 @@
 apiVersion: vaultwarden/v1
 kind: Deployment
 metadata:
-  name: vaultwarden-deployment
+  name: vaultwarden-deployment-v1
   labels:
     app: vaultwarden
   spec:
@@ -16,13 +16,9 @@ metadata:
           spec:
             containers:
               - name: vaultwarden
-                image: ${VAULTWARDEN_IMAGE}
-                ports:
-                  - containerPort: ${VAULTWARDEN_PORT}
+                image: vaultwarden/server:1.38.0
                 envFrom:
                   - configMapRef:
-                      name: VAULTWARDEN_PORT
-                  - configMapRef:
-                      name: VAULTWARDEN_IMAGE
-                  - configMapRef:
-                      name: DB_URL
+                      name: app-config
+#                ports:
+#                  - containerPort:
