@@ -1,0 +1,28 @@
+apiVersion: vaultwarden/v1
+kind: Deployment
+metadata:
+  name: vaultwarden-deployment
+  labels:
+    app: vaultwarden
+  spec:
+    replicas: 1
+    selector:
+      matchLabels:
+        app: vaultwarden
+      template:
+        metadata:
+          labels:
+            app: vaultwarden
+          spec:
+            containers:
+              - name: vaultwarden
+                image: ${VAULTWARDEN_IMAGE}
+                ports:
+                  - containerPort: ${VAULTWARDEN_PORT}
+                envFrom:
+                  - configMapRef:
+                      name: VAULTWARDEN_PORT
+                  - configMapRef:
+                      name: VAULTWARDEN_IMAGE
+                  - configMapRef:
+                      name: DB_URL

@@ -1,2 +1,5 @@
-# homelab
-My homelab setup.
+# Homelab
+---
+## Self-hosted services
+- Nextcloud
+- VaultWarden
