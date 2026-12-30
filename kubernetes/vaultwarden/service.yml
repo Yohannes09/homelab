@@ -6,6 +6,7 @@ spec:
   selector:
     app: vaultwarden
   ports:
-    - protocol: TCP
-      port: ${VAULTWARDEN_PORT}
-      targetPort: ${VAULTWARDEN_PORT}
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: http

@@ -1,24 +1,28 @@
-apiVersion: vaultwarden/v1
+apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: vaultwarden-deployment-v1
+  namespace: vaultwarden-ns-v1
   labels:
     app: vaultwarden
-  spec:
-    replicas: 1
-    selector:
-      matchLabels:
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vaultwarden
+  template:
+    metadata:
+      labels:
         app: vaultwarden
-      template:
-        metadata:
-          labels:
-            app: vaultwarden
-          spec:
-            containers:
-              - name: vaultwarden
-                image: vaultwarden/server:1.38.0
-                envFrom:
-                  - configMapRef:
-                      name: app-config
-#                ports:
-#                  - containerPort:
+    spec:
+      containers:
+        - name: vaultwarden
+          image: vaultwarden/server:1.38.0
+          envFrom:
+            - configMapRef:
+                name: vaultwarden-config-v1
+            - secretRef:
+                name: vaultwarden-secrets-v1
+          ports:
+            - containerPort: 8080
+---
